@@ -2,10 +2,11 @@
 title: "Homework 6"
 author: "Andrea Vasquez"
 date: "2026-12-02"
-output: github_document:
+output: 
+  github_document:
     toc: true
 ---
- 
+
 ```{r setup, include=FALSE}
 library(tidyverse)
 library(p8105.datasets)
@@ -29,3 +30,23 @@ scale_fill_discrete = scale_fill_viridis_d
  
 set.seed(1)
 ```
+
+## Problem 1: Washington Post data
+
+### Problem 1.1: Data import and cleaning
+
+```{r homicide_import, message = FALSE, warning = FALSE}
+homicide_df =
+  read_csv("data/homicide-data.csv") |>
+  mutate(
+    city_state = str_c(city, ", ", state),
+    resolved = as.numeric(disposition == "Closed by arrest"),
+    victim_age = as.numeric(victim_age)
+  ) |>
+  filter(
+    !city_state %in% c("Dallas, TX", "Phoenix, AZ", "Kansas City, MO", "Tulsa, AL"),
+    victim_race %in% c("White", "Black")
+  ) |>
+  mutate(victim_race = fct_relevel(victim_race, "White"))
+```
+
