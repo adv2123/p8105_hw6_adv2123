@@ -78,7 +78,7 @@ baltimore_male =
   filter(term == "victim_sexMale")
 ```
 
-In Baltimore, the odds of a homicide being solved for male victims are `r round(baltimore_male$OR, 3)` times the odds for female victims (95% CI: `r round(baltimore_male$CI_lower, 3)`, `r round(baltimore_male$CI_upper, 3)`), adjusting for victim age and race. So homicides with male victims are less likely to be solved than those with female victims.
+In Baltimore, the adjusted odds of a homicide being solved for male victims are `r baltimore_male |> pull(OR) |> round(3)` times the odds for female victims (95% CI: `r baltimore_male |> pull(CI_lower) |> round(3)`, `r baltimore_male |> pull(CI_upper) |> round(3)`), holding victim age and race fixed. So homicides with male victims are less likely to be solved than those with female victims.
 
 ### 1.3: All cities 
 
@@ -105,7 +105,7 @@ city_results |>
   arrange(OR) |>
   knitr::kable(digits = 3)
 ```
-
+#### 1.3.1: Plot 1: Adjusted OR for solving homicides: male vs. female victims
 ```{r city_plot, fig.asp = 1.2}
 city_results |>
   mutate(city_state = fct_reorder(city_state, OR)) |>
@@ -114,11 +114,57 @@ city_results |>
   geom_errorbar(aes(ymin = CI_lower, ymax = CI_upper)) +
    geom_hline(yintercept = 1, color = "red", linetype = "dashed") +
   coord_flip() +
-  labs(
-    title = "Adjusted OR for solving homicides: male vs. female victims",
+    labs(
+    title = "Odds of solving homicides: male vs. female victims",
+    subtitle = "Adjusted ORs and 95% CIs, by city",
     x = "City",
     y = "Adjusted odds ratio (95% CI)"
   )
 ```
 
-In `r sum(city_results$OR < 1)` of the `r nrow(city_results)` cities, the estimated OR is below 1, meaning homicides with male victims tend to be less likely to be solved than those with female victims after adjusting for age and race. In `r sum(city_results$CI_upper < 1)` cities the whole confidence interval falls below 1, so the difference is statistically significant there. `r city_results |> slice_min(OR) |> pull(city_state)` has the lowest estimated OR and `r city_results |> slice_max(OR) |> pull(city_state)` the highest. Cities at the top of the plot tend to have very wide confidence intervals that cross 1, which suggests fewer homicides in those cities (for example, few with female victims), so those estimates are imprecise.
+In `r city_results |> filter(OR < 1) |> nrow()` of the `r nrow(city_results)` cities, the estimated OR is below 1, meaning homicides with male victims tend to be less likely to be solved than those with female victims after adjusting for age and race. In `r city_results |> filter(CI_upper < 1) |> nrow()` cities the whole confidence interval falls below 1, so the difference is statistically significant there. `r city_results |> slice_min(OR) |> pull(city_state)` has the lowest estimated OR and `r city_results |> slice_max(OR) |> pull(city_state)` the highest. Cities at the top of the plot tend to have very wide confidence intervals that cross 1, which suggests fewer homicides in those cities (for example, few with female victims), so those estimates are imprecise.
+
+## Problem 2. Bootstrapping 
+
+### 2.1 Data import and cleaning
+
+```{r weather_import}
+data("weather_df")
+
+weather_df =
+  weather_df |>
+  filter(name == "CentralPark_NY") |>
+  select(tmax, tmin, prcp) |>
+  drop_na()
+```
+
+### 2.2 Bootstrap 
+
+```{r bootstrap}
+boot_sample = function(df) {
+
+  sample_frac(df, replace = TRUE)
+
+}
+
+boot_results = 
+  weather_df |> 
+  modelr::bootstrap(n = 5000) |> 
+  mutate(
+    models = map(strap, \(df) lm(tmax ~ tmin + prcp, data = df)),
+    glance = map(models, broom::glance),
+    results = map(models, broom::tidy)
+  ) |> 
+  select(.id, glance, results) |> 
+  unnest(glance) |> 
+  select(.id, r_squared = r.squared, results) |> 
+  unnest(results) |> 
+  select(.id, r_squared, term, estimate) |> 
+  pivot_wider(
+    names_from = term,
+    values_from = estimate
+  ) |> 
+  mutate(beta_ratio = tmin / prcp) |> 
+  select(.id, r_squared, beta_ratio)
+```
+
