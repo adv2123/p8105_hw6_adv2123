@@ -33,7 +33,7 @@ set.seed(1)
 
 ## Problem 1: Washington Post data
 
-### Problem 1.1: Data import and cleaning
+### 1.1: Data import and cleaning
 
 ```{r homicide_import, message = FALSE, warning = FALSE}
 homicide_df =
@@ -50,3 +50,32 @@ homicide_df =
   mutate(victim_race = fct_relevel(victim_race, "White"))
 ```
 
+The cleaned dataset has `r nrow(homicide_df)` homicides across `r n_distinct(homicide_df$city_state)` cities.`victim_age` with "Unknown" values were converted into `NA`.
+
+### 1.2: Baltimore, MD
+
+```{r baltimore}
+baltimore_fit =
+  homicide_df |>
+  filter(city_state == "Baltimore, MD") |>
+  glm(resolved ~ victim_age + victim_sex + victim_race, data = _, family = binomial())
+
+baltimore_results =
+  baltimore_fit |>
+  broom::tidy() |>
+  mutate(
+    OR = exp(estimate),
+    CI_lower = exp(estimate - 1.96 * std.error),
+    CI_upper = exp(estimate + 1.96 * std.error)
+  ) |>
+  select(term, OR, CI_lower, CI_upper, p.value)
+
+baltimore_results |>
+  knitr::kable(digits = 3)
+
+baltimore_male =
+  baltimore_results |>
+  filter(term == "victim_sexMale")
+```
+
+In Baltimore, the odds of a homicide being solved for male victims are `r round(baltimore_male$OR, 3)` times the odds for female victims (95% CI: `r round(baltimore_male$CI_lower, 3)`, `r round(baltimore_male$CI_upper, 3)`), adjusting for victim age and race. So homicides with male victims are less likely to be solved than those with female victims.
