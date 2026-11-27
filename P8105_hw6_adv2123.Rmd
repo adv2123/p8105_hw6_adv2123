@@ -105,7 +105,9 @@ city_results |>
   arrange(OR) |>
   knitr::kable(digits = 3)
 ```
+
 #### 1.3.1: Plot 1: Adjusted OR for solving homicides: male vs. female victims
+
 ```{r city_plot, fig.asp = 1.2}
 city_results |>
   mutate(city_state = fct_reorder(city_state, OR)) |>
@@ -138,6 +140,8 @@ weather_df =
   drop_na()
 ```
 
+After removing days with missing values, the data have `r nrow(weather_df)` daily observations. The average maximum temperature is `r weather_df |> pull(tmax) |> mean() |> round(1)`°C and the average minimum temperature is `r weather_df |> pull(tmin) |> mean() |> round(1)`°C. Precipitation ranges from `r weather_df |> pull(prcp) |> min()` to `r weather_df |> pull(prcp) |> max()`, and most days have no rain.
+
 ### 2.2 Bootstrap 
 
 ```{r bootstrap}
@@ -168,3 +172,53 @@ boot_results =
   select(.id, r_squared, beta_ratio)
 ```
 
+### 2.3. Estimated r^2 and B1/B2 ratio plot + 95% CI
+
+```{r boot_plots}
+## r^2 plot
+boot_results |>
+  ggplot(aes(x = r_squared)) +
+  geom_density() +
+  labs(
+    title = "Bootstrap distribution of r-squared",
+    x = "r-squared",
+    y = "Density"
+  )
+
+## B1/B2 ratio plot
+boot_results |> 
+  ggplot(aes(x = beta_ratio)) + 
+  geom_density(n = 50000) + 
+  coord_cartesian(
+    xlim = boot_results |> pull(beta_ratio) |> quantile(c(0.01, 0.99))
+  )+ 
+  labs(
+    title = "Bootstrap distribution of beta1 / beta2 (tmin / prcp)",
+    subtitle = "Middle 98% of bootstrap estimates (1st–99th percentiles)",
+    x = "beta1 / beta2",
+    y = "Density"
+  )
+
+## 95% Confidence interval
+boot_ci =
+  boot_results |>
+  pivot_longer(
+    r_squared:beta_ratio,
+    names_to = "quantity",
+    values_to = "estimate"
+  ) |>
+  group_by(quantity) |>
+  summarize(
+    ci_lower = quantile(estimate, 0.025),
+    ci_upper = quantile(estimate, 0.975)
+  )
+
+boot_ci |>
+  knitr::kable(digits = 3)
+```
+
+In this study, the distribution of r^2 is centered around `r round(mean(boot_results$r_squared), 3)` with a standard deviation of `r round(sd(boot_results$r_squared), 3)`. It is close to symmetric, with a slightly longer left tail, which is expected because r^2is bounded above by 1. The high values show that `tmin` and `prcp` together explain most of the variation in `tmax`.
+
+In contrast, the distribution of B1/B2 is extremely heavy-tailed, with estimates ranging from `r boot_results |> pull(beta_ratio) |> min() |> round()` to `r boot_results |> pull(beta_ratio) |> max() |> round()`, so the plot is zoomed to the 1st–99th percentiles. Most estimates are negative, with a sharp peak near the median of `r boot_results |> pull(beta_ratio) |> median() |> round(1)` and a long left tail, because B1 (`tmin`) is positive while B2 (`prcp`) is usually small and negative. Moreover, since B2 is close to zero, small changes in it produce very large changes in the ratio, and in a small number of samples it crosses zero, producing the cluster of positive values.
+
+The 95% bootstrap CI for the estimated r^2 is (`r round(boot_ci$ci_lower[boot_ci$quantity == "r_squared"], 3)`, `r round(boot_ci$ci_upper[boot_ci$quantity == "r_squared"], 3)`), and the 95% bootstrap CI for the estimated B1/B2 ratio is (`r round(boot_ci$ci_lower[boot_ci$quantity == "beta_ratio"], 2)`, `r round(boot_ci$ci_upper[boot_ci$quantity == "beta_ratio"], 2)`).
