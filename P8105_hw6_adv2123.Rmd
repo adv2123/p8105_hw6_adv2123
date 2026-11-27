@@ -31,7 +31,7 @@ scale_fill_discrete = scale_fill_viridis_d
 set.seed(1)
 ```
 
-## Problem 1: Washington Post data
+## Problem 1: Washington Post homicide data
 
 ### 1.1: Data import and cleaning
 
@@ -39,7 +39,7 @@ set.seed(1)
 homicide_df =
   read_csv("data/homicide-data.csv") |>
   mutate(
-    city_state = str_c(city, ", ", state),
+    city_state = str_c(city, ", ", str_to_upper (state)),
     resolved = as.numeric(disposition == "Closed by arrest"),
     victim_age = as.numeric(victim_age)
   ) |>
@@ -50,7 +50,7 @@ homicide_df =
   mutate(victim_race = fct_relevel(victim_race, "White"))
 ```
 
-The cleaned dataset has `r nrow(homicide_df)` homicides across `r n_distinct(homicide_df$city_state)` cities.`victim_age` with "Unknown" values were converted into `NA`.
+The cleaned dataset has `r nrow(homicide_df)` homicides across `r homicide_df |> pull(city_state) |> n_distinct()` cities. A homicide is counted as solved only if it was closed by arrest. `victim_age` values recorded as "Unknown" were converted to `NA`.
 
 ### 1.2: Baltimore, MD
 
@@ -78,7 +78,7 @@ baltimore_male =
   filter(term == "victim_sexMale")
 ```
 
-In Baltimore, the adjusted odds of a homicide being solved for male victims are `r baltimore_male |> pull(OR) |> round(3)` times the odds for female victims (95% CI: `r baltimore_male |> pull(CI_lower) |> round(3)`, `r baltimore_male |> pull(CI_upper) |> round(3)`), holding victim age and race fixed. So homicides with male victims are less likely to be solved than those with female victims.
+In Baltimore, the adjusted odds of a homicide being solved for male victims are `r baltimore_male |> pull(OR) |> round(3)` times the odds for female victims (95% CI: `r baltimore_male |> pull(CI_lower) |> round(3)`, `r baltimore_male |> pull(CI_upper) |> round(3)`), holding victim age and race fixed. An OR < 1 suggests that homicides with male victims are significantly less likely to be solved than those with female victims.
 
 ### 1.3: All cities 
 
@@ -104,19 +104,17 @@ city_results =
 city_results |>
   arrange(OR) |>
   knitr::kable(digits = 3)
-```
 
-#### 1.3.1: Plot 1: Adjusted OR for solving homicides: male vs. female victims
+## Plot of solved homicides comparing male vs. female
 
-```{r city_plot, fig.asp = 1.2}
 city_results |>
   mutate(city_state = fct_reorder(city_state, OR)) |>
   ggplot(aes(x = city_state, y = OR)) +
   geom_point() +
   geom_errorbar(aes(ymin = CI_lower, ymax = CI_upper)) +
-   geom_hline(yintercept = 1, color = "red", linetype = "dashed") +
+  geom_hline(yintercept = 1, color = "red", linetype = "dashed") +
   coord_flip() +
-    labs(
+  labs(
     title = "Odds of solving homicides: male vs. female victims",
     subtitle = "Adjusted ORs and 95% CIs, by city",
     x = "City",
@@ -124,9 +122,9 @@ city_results |>
   )
 ```
 
-In `r city_results |> filter(OR < 1) |> nrow()` of the `r nrow(city_results)` cities, the estimated OR is below 1, meaning homicides with male victims tend to be less likely to be solved than those with female victims after adjusting for age and race. In `r city_results |> filter(CI_upper < 1) |> nrow()` cities the whole confidence interval falls below 1, so the difference is statistically significant there. `r city_results |> slice_min(OR) |> pull(city_state)` has the lowest estimated OR and `r city_results |> slice_max(OR) |> pull(city_state)` the highest. Cities at the top of the plot tend to have very wide confidence intervals that cross 1, which suggests fewer homicides in those cities (for example, few with female victims), so those estimates are imprecise.
+In `r city_results |> filter(OR < 1) |> nrow()` of the `r nrow(city_results)` cities, the estimated OR is below 1, meaning homicides with male victims tend to be less likely to be solved than those with female victims after adjusting for age and race. In `r city_results |> filter(CI_upper < 1) |> nrow()` cities the whole confidence interval falls below 1, so the difference is statistically significant there. `r city_results |> slice_min(OR) |> pull(city_state)` has the lowest estimated OR and `r city_results |> slice_max(OR) |> pull(city_state)` the highest. No city has a CI entirely above 1. Cities at the top of the plot tend to have very wide confidence intervals that cross 1, which suggests fewer homicides in those cities (for example, few with female victims), so those estimates are imprecise.
 
-## Problem 2. Bootstrapping 
+## Problem 2: Bootstrapping 
 
 ### 2.1 Data import and cleaning
 
@@ -140,16 +138,11 @@ weather_df =
   drop_na()
 ```
 
-After removing days with missing values, the data have `r nrow(weather_df)` daily observations. The average maximum temperature is `r weather_df |> pull(tmax) |> mean() |> round(1)`°C and the average minimum temperature is `r weather_df |> pull(tmin) |> mean() |> round(1)`°C. Precipitation ranges from `r weather_df |> pull(prcp) |> min()` to `r weather_df |> pull(prcp) |> max()`, and most days have no rain.
+We used daily Central Park, NY weather data from `weather_df`, keeping maximum temperature (`tmax`, °C), minimum temperature (`tmin`, °C), and precipitation (`prcp`). After dropping missing values, there are `r nrow(weather_df)` days, with a mean `tmax` of `r weather_df |> pull(tmax) |> mean() |> round(1)`°C and a mean `tmin` of `r weather_df |> pull(tmin) |> mean() |> round(1)`°C. `r weather_df |> filter(prcp == 0) |> nrow()` days had no precipitation.
 
 ### 2.2 Bootstrap 
 
 ```{r bootstrap}
-boot_sample = function(df) {
-
-  sample_frac(df, replace = TRUE)
-
-}
 
 boot_results = 
   weather_df |> 
@@ -172,9 +165,9 @@ boot_results =
   select(.id, r_squared, beta_ratio)
 ```
 
-### 2.3. Estimated r^2 and B1/B2 ratio plot + 95% CI
+### 2.3. Estimated r^2 plot
 
-```{r boot_plots}
+```{r}
 ## r^2 plot
 boot_results |>
   ggplot(aes(x = r_squared)) +
@@ -184,8 +177,13 @@ boot_results |>
     x = "r-squared",
     y = "Density"
   )
+```
 
-## B1/B2 ratio plot
+In this study, the distribution of r^2 is centered around `r round(mean(boot_results$r_squared), 3)` with a standard deviation of `r round(sd(boot_results$r_squared), 3)`. It is close to symmetric, with a slightly longer left tail, which is expected because r^2is bounded above by 1. The high values show that `tmin` and `prcp` together explain most of the variation in `tmax`.
+
+### 2.3 B1/B2 ratio plot
+
+```{r}
 boot_results |> 
   ggplot(aes(x = beta_ratio)) + 
   geom_density(n = 50000) + 
@@ -198,8 +196,13 @@ boot_results |>
     x = "beta1 / beta2",
     y = "Density"
   )
+```
 
-## 95% Confidence interval
+In contrast, the distribution of B1/B2 is extremely heavy-tailed, with estimates ranging from `r boot_results |> pull(beta_ratio) |> min() |> round()` to `r boot_results |> pull(beta_ratio) |> max() |> round()`, so the plot is zoomed to the 1st–99th percentiles. Most estimates are negative, with a sharp peak near the median of `r boot_results |> pull(beta_ratio) |> median() |> round(1)` and a long left tail, because B1 (`tmin`) is positive while B2 (`prcp`) is usually small and negative. Moreover, since B2 is close to zero, small changes in it produce very large changes in the ratio, and in a small number of samples it crosses zero, producing the cluster of positive values.
+
+### 2.4 95% Confidence interval
+
+```{r}
 boot_ci =
   boot_results |>
   pivot_longer(
@@ -217,13 +220,9 @@ boot_ci |>
   knitr::kable(digits = 3)
 ```
 
-In this study, the distribution of r^2 is centered around `r round(mean(boot_results$r_squared), 3)` with a standard deviation of `r round(sd(boot_results$r_squared), 3)`. It is close to symmetric, with a slightly longer left tail, which is expected because r^2is bounded above by 1. The high values show that `tmin` and `prcp` together explain most of the variation in `tmax`.
-
-In contrast, the distribution of B1/B2 is extremely heavy-tailed, with estimates ranging from `r boot_results |> pull(beta_ratio) |> min() |> round()` to `r boot_results |> pull(beta_ratio) |> max() |> round()`, so the plot is zoomed to the 1st–99th percentiles. Most estimates are negative, with a sharp peak near the median of `r boot_results |> pull(beta_ratio) |> median() |> round(1)` and a long left tail, because B1 (`tmin`) is positive while B2 (`prcp`) is usually small and negative. Moreover, since B2 is close to zero, small changes in it produce very large changes in the ratio, and in a small number of samples it crosses zero, producing the cluster of positive values.
-
 The 95% bootstrap CI for the estimated r^2 is (`r round(boot_ci$ci_lower[boot_ci$quantity == "r_squared"], 3)`, `r round(boot_ci$ci_upper[boot_ci$quantity == "r_squared"], 3)`), and the 95% bootstrap CI for the estimated B1/B2 ratio is (`r round(boot_ci$ci_lower[boot_ci$quantity == "beta_ratio"], 2)`, `r round(boot_ci$ci_upper[boot_ci$quantity == "beta_ratio"], 2)`).
 
-## Problem 3
+## Problem 3: Birthweight data
 
 ### 3.1 Data import and cleaning
 
@@ -241,7 +240,7 @@ birthweight_df =
   )
 ```
 
-The dataset has `r nrow(birthweight_df)` babies and `r ncol(birthweight_df)` variables, with `r sum(is.na(birthweight_df))` missing values in total. Baby sex, parental race, and malformation status were converted from numeric codes to factors. `pnumlbw` and `pnumsga` are `r if (all(birthweight_df$pnumlbw == 0) & all(birthweight_df$pnumsga == 0)) "0 for every baby" else "almost always 0"`, so they are not useful as predictors.
+The dataset has `r nrow(birthweight_df)` babies and `r ncol(birthweight_df)` variables, with `r birthweight_df |> is.na() |> sum()` missing values in total. Baby sex, parental race, and malformation status were converted from numeric codes to factors. `pnumlbw` and `pnumsga` are 0 for every baby (`r birthweight_df |> filter(pnumlbw != 0 | pnumsga != 0) |> nrow()` non-zero values), so they are not useful as predictors.
 
 ### 3.1 Proposed model
 
@@ -270,8 +269,9 @@ my_mod |>
   select(r.squared, adj.r.squared, AIC) |>
   knitr::kable(digits = 3)
 
-## Residuals vs. fitted values plot
+```
 
+```{r my_model_resid}
 birthweight_df |>
   add_predictions(my_mod) |>
   add_residuals(my_mod) |>
@@ -285,7 +285,7 @@ birthweight_df |>
   )
 ```
 
-The model explains about `r round(100 * broom::glance(my_mod)$r.squared, 1)`% of the variation in birthweight. Most residuals are scattered evenly around 0 across the range of fitted values. There are a few large residuals at low fitted values (very small babies), so the model fits less well at the extreme low end.
+The model has an r^2 of `r my_mod |> broom::glance() |> pull(r.squared) |> round(3)`, so it explains most of the variation in birthweight. There are a few large residuals at low fitted values (very small babies), so the model fits less well at the extreme low end.
 
 ### 3.2 Comparison with two other models
 
@@ -328,16 +328,6 @@ cv_df |>
     title = "Cross-validated RMSE for three birthweight models",
     x = "Model",
     y = "RMSE (grams)"
-  )
-```
-
-```{r cv_summary, include = FALSE}
-median_rmse =
-  cv_df |>
-  summarize(
-    my_model = median(rmse_my),
-    main = median(rmse_main),
-    interaction = median(rmse_interaction)
   )
 ```
 
