@@ -242,3 +242,103 @@ birthweight_df =
 ```
 
 The dataset has `r nrow(birthweight_df)` babies and `r ncol(birthweight_df)` variables, with `r sum(is.na(birthweight_df))` missing values in total. Baby sex, parental race, and malformation status were converted from numeric codes to factors. `pnumlbw` and `pnumsga` are `r if (all(birthweight_df$pnumlbw == 0) & all(birthweight_df$pnumsga == 0)) "0 for every baby" else "almost always 0"`, so they are not useful as predictors.
+
+### 3.1 Proposed model
+
+I used a hypothesis-driven approach, choosing predictors that are known to relate to birthweight:
+
+* **Baby's size at birth** (`bhead`, `blength`): bigger babies weigh more.
+* **Gestational age** (`gaweeks`): babies born later have had more time to grow.
+* **Baby's sex** (`babysex`): male babies tend to be slightly heavier.
+* **Mother's weight at delivery** (`delwt`): reflects maternal size and weight gain.
+* **Mother's race** (`mrace`): a proxy for social and structural factors linked to birthweight.
+* **Smoking during pregnancy** (`smoken`): a well-known cause of lower birthweight.
+* **Family income** (`fincome`): a socioeconomic factor.
+
+I left out `ppbmi`, `ppwt`, and `wtgain` because they overlap with `delwt` (delivery weight is roughly pre-pregnancy weight plus weight gain), and I used mother's race but not father's race since the two are highly correlated.
+
+```{r my_model}
+my_mod = lm(bwt ~ bhead + blength + gaweeks + babysex + delwt + mrace + smoken + fincome,
+            data = birthweight_df)
+
+my_mod |>
+  broom::tidy() |>
+  knitr::kable(digits = 3)
+
+my_mod |>
+  broom::glance() |>
+  select(r.squared, adj.r.squared, AIC) |>
+  knitr::kable(digits = 3)
+
+## Residuals vs. fitted values plot
+
+birthweight_df |>
+  add_predictions(my_mod) |>
+  add_residuals(my_mod) |>
+  ggplot(aes(x = pred, y = resid)) +
+  geom_point(alpha = .3) +
+  geom_hline(yintercept = 0, color = "red", linetype = "dashed") +
+  labs(
+    title = "Residuals vs. fitted values for proposed model",
+    x = "Fitted birthweight (grams)",
+    y = "Residual (grams)"
+  )
+```
+
+The model explains about `r round(100 * broom::glance(my_mod)$r.squared, 1)`% of the variation in birthweight. Most residuals are scattered evenly around 0 across the range of fitted values. There are a few large residuals at low fitted values (very small babies), so the model fits less well at the extreme low end.
+
+### 3.2 Comparison with two other models
+
+```{r cv}
+cv_df =
+  crossv_mc(birthweight_df, 100) |>
+  mutate(
+    train = map(train, as_tibble),
+    test = map(test, as_tibble)
+  )
+
+cv_df =
+  cv_df |>
+  mutate(
+    my_mod = map(train, \(df) lm(bwt ~ bhead + blength + gaweeks + babysex + delwt +
+                                   mrace + smoken + fincome, data = df)),
+    main_mod = map(train, \(df) lm(bwt ~ blength + gaweeks, data = df)),
+    interaction_mod = map(train, \(df) lm(bwt ~ bhead * blength * babysex, data = df))
+  ) |>
+  mutate(
+    rmse_my = map2_dbl(my_mod, test, \(mod, df) rmse(model = mod, data = df)),
+    rmse_main = map2_dbl(main_mod, test, \(mod, df) rmse(model = mod, data = df)),
+    rmse_interaction = map2_dbl(interaction_mod, test, \(mod, df) rmse(model = mod, data = df))
+  )
+```
+
+```{r cv_plot}
+cv_df |>
+  select(starts_with("rmse")) |>
+  pivot_longer(
+    everything(),
+    names_to = "model",
+    values_to = "rmse",
+    names_prefix = "rmse_"
+  ) |>
+  mutate(model = fct_inorder(model)) |>
+  ggplot(aes(x = model, y = rmse)) +
+  geom_violin() +
+  labs(
+    title = "Cross-validated RMSE for three birthweight models",
+    x = "Model",
+    y = "RMSE (grams)"
+  )
+```
+
+```{r cv_summary, include = FALSE}
+median_rmse =
+  cv_df |>
+  summarize(
+    my_model = median(rmse_my),
+    main = median(rmse_main),
+    interaction = median(rmse_interaction)
+  )
+```
+
+The median cross-validated RMSE is `r cv_df |> pull(rmse_my) |> median() |> round(1)` grams for my model, `r cv_df |> pull(rmse_interaction) |> median() |> round(1)` grams for the head circumference × length × sex interaction model, and `r cv_df |> pull(rmse_main) |> median() |> round(1)` grams for the length + gestational age main-effects model. The main-effects model has the highest prediction error, which shows that leaving out head circumference loses a lot of information. The interaction model does much better. My model has the lowest prediction error, so adding gestational age, maternal weight, race, and smoking to the baby's size measurements improves prediction.
