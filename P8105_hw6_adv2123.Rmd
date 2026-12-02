@@ -167,7 +167,7 @@ boot_results =
 
 ### 2.3.Distribution of r^2
 
-```{r}
+```{r r2_distribution}
 ## r^2 plot
 boot_results |>
   ggplot(aes(x = r_squared)) +
@@ -183,7 +183,7 @@ The distribution of r^2 is centered around `r boot_results |> pull(r_squared) |>
 
 ### 2.4 Distribution of B1/B2 ratio
 
-```{r}
+```{r B1/B2_distribution}
 boot_results |> 
   ggplot(aes(x = beta_ratio)) + 
   geom_density(n = 50000) + 
@@ -202,7 +202,7 @@ In contrast, the distribution of B1/B2 is extremely heavy-tailed, with estimates
 
 ### 2.5 95% Confidence intervals
 
-```{r}
+```{r CI}
 boot_ci =
   boot_results |>
   pivot_longer(
