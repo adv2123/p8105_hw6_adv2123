@@ -33,13 +33,13 @@ set.seed(1)
 
 ## Problem 1: Washington Post homicide data
 
-### 1.1: Data import and cleaning
+### 1.1 Data import and cleaning
 
 ```{r homicide_import, message = FALSE, warning = FALSE}
 homicide_df =
   read_csv("data/homicide-data.csv") |>
   mutate(
-    city_state = str_c(city, ", ", str_to_upper (state)),
+    city_state = str_c(city, ", ", str_to_upper(state)),
     resolved = as.numeric(disposition == "Closed by arrest"),
     victim_age = as.numeric(victim_age)
   ) |>
@@ -52,7 +52,7 @@ homicide_df =
 
 The cleaned dataset has `r nrow(homicide_df)` homicides across `r homicide_df |> pull(city_state) |> n_distinct()` cities. A homicide is counted as solved only if it was closed by arrest. `victim_age` values recorded as "Unknown" were converted to `NA`.
 
-### 1.2: Baltimore, MD
+### 1.2 Baltimore, MD
 
 ```{r baltimore}
 baltimore_fit =
@@ -71,6 +71,7 @@ baltimore_results =
   select(term, OR, CI_lower, CI_upper, p.value)
 
 baltimore_results |>
+  mutate(term = str_remove(term, "victim_")) |>
   knitr::kable(digits = 3)
 
 baltimore_male =
@@ -78,9 +79,9 @@ baltimore_male =
   filter(term == "victim_sexMale")
 ```
 
-In Baltimore, the adjusted odds of a homicide being solved for male victims are `r baltimore_male |> pull(OR) |> round(3)` times the odds for female victims (95% CI: `r baltimore_male |> pull(CI_lower) |> round(3)`, `r baltimore_male |> pull(CI_upper) |> round(3)`), holding victim age and race fixed. An OR < 1 suggests that homicides with male victims are significantly less likely to be solved than those with female victims.
+In Baltimore, the adjusted odds of a homicide being solved for male victims are `r baltimore_male |> pull(OR) |> round(3)` times the odds for female victims (95% CI: `r baltimore_male |> pull(CI_lower) |> round(3)`, `r baltimore_male |> pull(CI_upper) |> round(3)`), holding victim age and race fixed. The OR is less than 1 and the CI does not include the null hypothesis, which suggests that homicides with male victims are significantly less likely to be solved than those with female victims.
 
-### 1.3: All cities 
+### 1.3 All cities 
 
 ```{r all_cities, warning = FALSE}
 city_results =
@@ -143,7 +144,6 @@ We used daily Central Park, NY weather data from `weather_df`, keeping maximum t
 ### 2.2 Bootstrap 
 
 ```{r bootstrap}
-
 boot_results = 
   weather_df |> 
   modelr::bootstrap(n = 5000) |> 
@@ -165,7 +165,7 @@ boot_results =
   select(.id, r_squared, beta_ratio)
 ```
 
-### 2.3. Estimated r^2 plot
+### 2.3.Distribution of r^2
 
 ```{r}
 ## r^2 plot
@@ -179,9 +179,9 @@ boot_results |>
   )
 ```
 
-In this study, the distribution of r^2 is centered around `r round(mean(boot_results$r_squared), 3)` with a standard deviation of `r round(sd(boot_results$r_squared), 3)`. It is close to symmetric, with a slightly longer left tail, which is expected because r^2is bounded above by 1. The high values show that `tmin` and `prcp` together explain most of the variation in `tmax`.
+The distribution of r^2 is centered around `r boot_results |> pull(r_squared) |> mean() |> round(3)` with a standard deviation of `r boot_results |> pull(r_squared) |> sd() |> round(3)`. It is close to symmetric, with a slightly longer left tail, which is expected because r^2 is bounded above by 1. The high values show that `tmin` and `prcp` together explain most of the variation in `tmax`.
 
-### 2.3 B1/B2 ratio plot
+### 2.4 Distribution of B1/B2 ratio
 
 ```{r}
 boot_results |> 
@@ -189,18 +189,18 @@ boot_results |>
   geom_density(n = 50000) + 
   coord_cartesian(
     xlim = boot_results |> pull(beta_ratio) |> quantile(c(0.01, 0.99))
-  )+ 
+  ) + 
   labs(
     title = "Bootstrap distribution of beta1 / beta2 (tmin / prcp)",
-    subtitle = "Middle 98% of bootstrap estimates (1st–99th percentiles)",
+    subtitle = "Zoomed to the 1st-99th percentiles",
     x = "beta1 / beta2",
     y = "Density"
   )
 ```
 
-In contrast, the distribution of B1/B2 is extremely heavy-tailed, with estimates ranging from `r boot_results |> pull(beta_ratio) |> min() |> round()` to `r boot_results |> pull(beta_ratio) |> max() |> round()`, so the plot is zoomed to the 1st–99th percentiles. Most estimates are negative, with a sharp peak near the median of `r boot_results |> pull(beta_ratio) |> median() |> round(1)` and a long left tail, because B1 (`tmin`) is positive while B2 (`prcp`) is usually small and negative. Moreover, since B2 is close to zero, small changes in it produce very large changes in the ratio, and in a small number of samples it crosses zero, producing the cluster of positive values.
+In contrast, the distribution of B1/B2 is extremely heavy-tailed, with estimates ranging from `r boot_results |> pull(beta_ratio) |> min() |> round() |> format(big.mark = ",")` to `r boot_results |> pull(beta_ratio) |> max() |> round() |> format(big.mark = ",")`, so the plot is zoomed to the 1st–99th percentiles. Most estimates are negative, with a sharp peak near the median of `r boot_results |> pull(beta_ratio) |> median() |> round(1)` and a long left tail, because B1 (`tmin`) is positive while B2 (`prcp`) is usually small and negative. Moreover, since B2 is close to zero, small changes in it produce very large changes in the ratio, and in a small number of samples it crosses zero, producing the cluster of positive values.
 
-### 2.4 95% Confidence interval
+### 2.5 95% Confidence intervals
 
 ```{r}
 boot_ci =
@@ -220,7 +220,7 @@ boot_ci |>
   knitr::kable(digits = 3)
 ```
 
-The 95% bootstrap CI for the estimated r^2 is (`r round(boot_ci$ci_lower[boot_ci$quantity == "r_squared"], 3)`, `r round(boot_ci$ci_upper[boot_ci$quantity == "r_squared"], 3)`), and the 95% bootstrap CI for the estimated B1/B2 ratio is (`r round(boot_ci$ci_lower[boot_ci$quantity == "beta_ratio"], 2)`, `r round(boot_ci$ci_upper[boot_ci$quantity == "beta_ratio"], 2)`).
+The 95% bootstrap CI for r^2 is (`r boot_ci |> filter(quantity == "r_squared") |> pull(ci_lower) |> round(3)`, `r boot_ci |> filter(quantity == "r_squared") |> pull(ci_upper) |> round(3)`), a narrow interval. The 95% bootstrap CI for B1/B2 is (`r boot_ci |> filter(quantity == "beta_ratio") |> pull(ci_lower) |> round(2)`, `r boot_ci |> filter(quantity == "beta_ratio") |> pull(ci_upper) |> round(2)`). This interval is very wide and includes zero, so the sign of the ratio, which depends on the sign of the precipitation effect, is uncertain.
 
 ## Problem 3: Birthweight data
 
@@ -242,7 +242,7 @@ birthweight_df =
 
 The dataset has `r nrow(birthweight_df)` babies and `r ncol(birthweight_df)` variables, with `r birthweight_df |> is.na() |> sum()` missing values in total. Baby sex, parental race, and malformation status were converted from numeric codes to factors. `pnumlbw` and `pnumsga` are 0 for every baby (`r birthweight_df |> filter(pnumlbw != 0 | pnumsga != 0) |> nrow()` non-zero values), so they are not useful as predictors.
 
-### 3.1 Proposed model
+### 3.2 Proposed model
 
 I used a hypothesis-driven approach, choosing predictors that are known to relate to birthweight:
 
@@ -268,7 +268,6 @@ my_mod |>
   broom::glance() |>
   select(r.squared, adj.r.squared, AIC) |>
   knitr::kable(digits = 3)
-
 ```
 
 ```{r my_model_resid}
@@ -285,9 +284,9 @@ birthweight_df |>
   )
 ```
 
-The model has an r^2 of `r my_mod |> broom::glance() |> pull(r.squared) |> round(3)`, so it explains most of the variation in birthweight. There are a few large residuals at low fitted values (very small babies), so the model fits less well at the extreme low end.
+The model has an r^2 of `r my_mod |> broom::glance() |> pull(r.squared) |> round(3)`, so it explains most (71.5%) of the variation in birthweight. There are a few large residuals at low fitted values (very small babies), so the model fits less well at the extreme low end.
 
-### 3.2 Comparison with two other models
+### 3.3 Comparison with two other models
 
 ```{r cv}
 cv_df =
